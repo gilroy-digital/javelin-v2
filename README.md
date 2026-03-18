@@ -47,6 +47,9 @@ javelin-v2
 
 On first run, a `javelin.conf.json` will be created and you'll be prompted for any missing values.
 
+## IMPORTANT
+Add javelin.conf.json to .gitignore if you enter any sensitive keys into it
+
 ### Prerequisites
 
 - Your GitHub repo (and `release_repo` if separate) must have at least one commit pushed. GitHub cannot create release tags on an empty repository.

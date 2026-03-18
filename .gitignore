@@ -1,6 +1,8 @@
 /target
-javelin.conf.json
+
 javelin-manifest-*.json
 *.env
 .env.*
 .DS_Store
+javelin.conf.json
+src-tauri

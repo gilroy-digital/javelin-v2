@@ -67,6 +67,55 @@ pub fn create_default_config_if_not_exists(config_path: &str) -> Result<(), io::
     let mut file = fs::File::create(config_path)?;
     file.write_all(serde_json::to_string_pretty(&default_config).unwrap().as_bytes())?;
     println!("Config file created at {}", config_path);
+
+    // Offer to add config to .gitignore on first run
+    ensure_gitignore(config_path)?;
+
+    Ok(())
+}
+
+/// Check if the config file is listed in .gitignore and offer to add it.
+fn ensure_gitignore(config_path: &str) -> Result<(), io::Error> {
+    let gitignore_path = Path::new(".gitignore");
+    let already_ignored = if gitignore_path.exists() {
+        let contents = fs::read_to_string(gitignore_path)?;
+        contents.lines().any(|line| line.trim() == config_path)
+    } else {
+        false
+    };
+
+    if already_ignored {
+        return Ok(());
+    }
+
+    print!(
+        "\n  javelin.conf.json contains secrets (GitHub PAT, signing keys).\n  \
+         Add it to .gitignore? [Y/n]: "
+    );
+    io::stdout().flush()?;
+
+    let mut answer = String::new();
+    io::stdin().read_line(&mut answer)?;
+    let answer = answer.trim().to_lowercase();
+
+    if answer.is_empty() || answer == "y" || answer == "yes" {
+        let mut gitignore = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(gitignore_path)?;
+
+        // Add a newline before the entry if the file exists and doesn't end with one
+        if gitignore_path.exists() {
+            let contents = fs::read_to_string(gitignore_path)?;
+            if !contents.is_empty() && !contents.ends_with('\n') {
+                writeln!(gitignore)?;
+            }
+        }
+
+        writeln!(gitignore, "{}", config_path)?;
+        println!("  Added {} to .gitignore", config_path);
+    }
+
     Ok(())
 }
 
