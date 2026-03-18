@@ -1,0 +1,14 @@
+[package]
+name = "javelin-v2"
+version = "0.1.0"
+edition = "2021"
+description = "Automated deployment and release management for Tauri v2 applications"
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+reqwest = { version = "0.12", features = ["json"] }
+dirs = "5.0"
+shellexpand = "3.1"
+tokio = { version = "1", features = ["full"] }
+chrono = "0.4"
