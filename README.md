@@ -2,7 +2,27 @@
 
 Automated build, release, and update manifest tool for Tauri v2 applications.
 
+Javelin is a lightweight tool designed to automate Tauri application releases. Originally built for internal use at [Gilroy Digital](https://gilroy.digital), it has been open-sourced to help streamline build and release workflows.
+
+This is Javelin v2 — a complete rewrite over v1, updated for Tauri v2's config structure, signing, and plugin system.
+
 Handles version bumping, building, GitHub Releases, update manifest publishing (Gist or custom endpoint), Apple notarization, DMG creation, and multi-platform signing — in a single command.
+
+## Features
+
+- Semantic version bumping (major / minor / patch)
+- Builds via `cargo tauri build` or `npx tauri build`
+- Live-streamed build output
+- Apple notarization and DMG creation (macOS)
+- GitHub Release creation with asset upload
+- Updater bundle + installer bundle (DMG, exe, deb) uploads
+- Update manifest publishing to GitHub Gist or custom HTTP endpoint
+- `installer_url` in manifest for direct download links
+- Force update mode to wipe and recreate releases
+- Separate release repo support
+- Auto-configures `tauri.conf.json` bundle targets
+- Tauri v1 config fallback support
+- Local manifest snapshot after each release
 
 ## Install
 
@@ -205,8 +225,16 @@ Javelin v2 includes fallbacks for Tauri v1 config structure:
 - Writes to `tauri.updater.endpoints` if `plugins.updater` doesn't exist
 - Sets both `TAURI_SIGNING_PRIVATE_KEY` (v2) and `TAURI_PRIVATE_KEY` (v1) env vars
 
+## Author
+
+Built and maintained by [Leon Gilroy](https://gilroy.digital)
+
+## License
+
+MIT
+
 ## Support
 
-If you find Javelin useful, consider supporting development:
+If Javelin saves you time or improves your workflow, you can support its development:
 
 [Donate via Stripe](https://donate.stripe.com/dRm00j5VG9yN3os0Wsfbq05)

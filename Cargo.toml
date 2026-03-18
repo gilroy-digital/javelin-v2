@@ -1,8 +1,11 @@
 [package]
 name = "javelin-v2"
-version = "0.1.0"
+version = "2.0.0"
 edition = "2021"
 description = "Automated deployment and release management for Tauri v2 applications"
+authors = ["Leon Gilroy <leon@gilroy.digital>"]
+license = "MIT"
+repository = "https://github.com/gilroy-digital/javelin-v2"
 
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }
