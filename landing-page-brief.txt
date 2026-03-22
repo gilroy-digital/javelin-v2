@@ -1,0 +1,188 @@
+JAVELIN V2 — LANDING PAGE BRIEF
+=================================
+
+Use this document to build a landing page for Javelin v2.
+GitHub repo: https://github.com/gilroy-digital/javelin-v2
+
+
+PRODUCT OVERVIEW
+----------------
+Javelin v2 is an open-source CLI tool that automates the entire build, release, and update workflow for Tauri v2 desktop applications. It replaces a complex, error-prone multi-step release process with a single interactive command.
+
+Built by Gilroy Digital. Written in Rust. MIT licensed.
+
+
+ONE-LINER / TAGLINE
+--------------------
+"One command to build, sign, notarize, release, and publish updates for your Tauri v2 app."
+
+
+THE PROBLEM
+-----------
+Releasing a Tauri desktop app across macOS, Linux, and Windows is painful. Developers must manually:
+- Bump versions and keep config files in sync
+- Run platform-specific builds for multiple architectures
+- Code-sign and notarize macOS builds through Apple's toolchain
+- Create DMG installers
+- Create GitHub releases, manage tags, and upload the right artifacts
+- Generate and publish update manifests so the app's auto-updater works
+
+Each step is tedious, error-prone, and different per platform. A single mistake can break auto-updates for all users.
+
+
+THE SOLUTION
+------------
+Javelin v2 handles all of it in one interactive CLI session. Run `javelin-v2` from your Tauri project root and it walks you through a 9-step automated release:
+
+  1. Detects your platform and architecture
+  2. Reads your Tauri config
+  3. Loads (or creates) Javelin config with your credentials
+  4. Prompts for version bump (major/minor/patch) and release notes
+  5. Sets up Tauri signing keys
+  6. Builds your app with `cargo tauri build`
+  7. Notarizes and creates DMG (macOS) or skips (other platforms)
+  8. Creates a GitHub release, uploads signed artifacts
+  9. Publishes the update manifest (via GitHub Gist or custom HTTP endpoint)
+
+If anything fails mid-process, Javelin rolls back the version bump to prevent partial state corruption.
+
+
+KEY FEATURES
+------------
+
+1. SEMANTIC VERSION BUMPING
+   Interactive major/minor/patch selection. Automatically updates tauri.conf.json.
+
+2. MULTI-PLATFORM BUILDS
+   Supports macOS (aarch64 & x86_64), Linux (x86_64 & aarch64), and Windows (x86_64 & aarch64).
+
+3. APPLE NOTARIZATION & CODE SIGNING
+   Submits macOS .app bundles to Apple's notary service, staples approval tickets, and configures all required signing environment variables automatically.
+
+4. DMG INSTALLER CREATION
+   Builds compressed DMG installers from notarized .app bundles with drag-to-install experience.
+
+5. GITHUB RELEASE MANAGEMENT
+   Creates releases, manages tags, uploads platform-specific artifacts. Supports force-update mode to wipe and rebuild a release from scratch.
+
+6. UPDATE MANIFEST PUBLISHING (TWO BACKENDS)
+   - GitHub Gist (default): Auto-creates/updates a private gist with the update manifest and constructs the updater endpoint URL.
+   - Custom HTTP Endpoint: PUTs manifest JSON to any URL (S3, your own API, etc.) with optional auth headers and platform-specific routing.
+
+7. INSTALLER BUNDLE MANAGEMENT
+   Uploads platform-specific installers (.dmg, .exe, .deb, .AppImage) as separate release assets with installer_url metadata in the manifest.
+
+8. AUTOMATIC TAURI CONFIG MANAGEMENT
+   Auto-configures tauri.conf.json bundle targets and updater endpoints on each run.
+
+9. FORCE UPDATE MODE
+   Deletes existing release/tag/assets and rebuilds everything fresh — useful for re-releasing after a hotfix.
+
+10. SEPARATE RELEASE REPOSITORY SUPPORT
+    Can push releases to a different GitHub repo than the source code repo.
+
+11. ERROR ROLLBACK
+    On failure, automatically resets the version in tauri.conf.json to prevent partial state corruption.
+
+12. FIRST-RUN SETUP
+    Interactive config wizard on first run. Creates javelin.conf.json and optionally adds it to .gitignore (it contains secrets).
+
+
+INSTALLATION
+------------
+Prerequisites:
+- Rust toolchain
+- Tauri v2 CLI installed
+- Xcode command-line tools (macOS notarization only)
+- At least one commit pushed to your GitHub repo
+
+Install:
+  cargo install --path .
+
+Or build manually:
+  cargo build --release
+  ./target/release/javelin-v2
+
+
+USAGE
+-----
+1. Navigate to your Tauri v2 project root (where src-tauri/ lives)
+2. Run: javelin-v2
+3. Follow the interactive prompts
+4. Done — your app is built, signed, released, and the update manifest is published.
+
+
+CONFIGURATION
+-------------
+On first run, Javelin creates javelin.conf.json and prompts for:
+- GitHub username and repo name
+- GitHub Personal Access Token (requires `repo` and `gist` scopes)
+- Path to Tauri signing private key
+- Signing key password
+- Manifest backend choice (Gist vs Custom HTTP)
+- Apple Developer credentials (optional, macOS only)
+
+All values are cached for future runs.
+
+
+TARGET AUDIENCE
+---------------
+- Tauri v2 desktop app developers
+- Cross-platform app maintainers (macOS + Linux + Windows)
+- Open-source project maintainers using GitHub Releases
+- Solo developers and small teams who want CI/CD-level automation without the CI/CD complexity
+- Apple Developer Program members who need notarization
+
+
+TECH STACK
+----------
+- Written in Rust (Edition 2021)
+- Async networking via Tokio + Reqwest
+- GitHub REST API v3 integration
+- Apple Notary Service integration (via xcrun)
+- Zero runtime dependencies beyond Rust standard library and Tauri CLI
+
+
+SUPPORTED PLATFORMS & ARTIFACTS
+-------------------------------
+| Platform          | Updater Bundle       | Installer       |
+|-------------------|----------------------|-----------------|
+| macOS aarch64     | .app.tar.gz          | .dmg            |
+| macOS x86_64      | .app.tar.gz          | .dmg            |
+| Linux x86_64      | .AppImage.tar.gz     | .deb, .AppImage |
+| Linux aarch64     | .AppImage.tar.gz     | .deb, .AppImage |
+| Windows x86_64    | .nsis.zip            | .exe            |
+| Windows aarch64   | .nsis.zip            | .exe            |
+
+
+BRAND / TONE GUIDANCE
+---------------------
+- Developer-focused, technical but approachable
+- Emphasize simplicity: "one command" is the core message
+- Emphasize reliability: error rollback, automatic config management
+- Open-source and community-friendly
+- No enterprise fluff — this is a tool by developers, for developers
+- The name "Javelin" evokes speed and precision — launching releases fast and accurately
+
+
+CALL TO ACTION
+--------------
+Primary: "Get Started" → link to GitHub repo README
+  https://github.com/gilroy-digital/javelin-v2
+
+Secondary: "View on GitHub" → repo link
+  https://github.com/gilroy-digital/javelin-v2
+
+Install command to feature prominently:
+  cargo install --git https://github.com/gilroy-digital/javelin-v2
+
+
+SUGGESTED PAGE SECTIONS
+-----------------------
+1. Hero — tagline, one-liner description, install command, CTA button
+2. The Problem — pain points of manual Tauri releases
+3. How It Works — the 9-step workflow (visual/numbered list)
+4. Key Features — grid or card layout of features listed above
+5. Supported Platforms — table of platforms and artifact types
+6. Getting Started — installation steps and first-run instructions
+7. Footer — GitHub link, license info, "Built by Gilroy Digital"

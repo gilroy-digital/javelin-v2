@@ -237,6 +237,55 @@ pub fn reset_version_in_config(path: &str, original_version: &str) -> Result<(),
     update_version_in_tauri_config(path, original_version)
 }
 
+/// Update the version in a Cargo.toml file.
+/// Replaces the first `version = "..."` line found under [package].
+pub fn update_version_in_cargo_toml(
+    path: &str,
+    new_version: &str,
+) -> Result<(), Box<dyn Error>> {
+    let content = fs::read_to_string(path)?;
+    let mut result = String::new();
+    let mut replaced = false;
+    let mut in_package = false;
+
+    for line in content.lines() {
+        if line.trim() == "[package]" {
+            in_package = true;
+        } else if line.trim().starts_with('[') {
+            in_package = false;
+        }
+
+        if in_package && !replaced && line.trim().starts_with("version") {
+            if let Some(eq_pos) = line.find('=') {
+                let prefix = &line[..=eq_pos];
+                result.push_str(&format!("{} \"{}\"", prefix, new_version));
+                replaced = true;
+                result.push('\n');
+                continue;
+            }
+        }
+        result.push_str(line);
+        result.push('\n');
+    }
+
+    if !replaced {
+        return Err(format!("No version field found in [package] section of {}", path).into());
+    }
+
+    // Preserve original file ending (no trailing newline if original didn't have one)
+    if !content.ends_with('\n') {
+        result.pop();
+    }
+
+    fs::write(path, result)?;
+    Ok(())
+}
+
+/// Reset the version in Cargo.toml back to the original on failure.
+pub fn reset_version_in_cargo_toml(path: &str, original_version: &str) -> Result<(), Box<dyn Error>> {
+    update_version_in_cargo_toml(path, original_version)
+}
+
 /// Update the updater endpoint in the Tauri config.
 /// Tauri v2: plugins.updater.endpoints
 /// Tauri v1: tauri.updater.endpoints
