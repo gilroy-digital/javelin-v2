@@ -37,6 +37,25 @@ cargo build --release
 # Binary at: target/release/javelin-v2
 ```
 
+## Uninstall
+
+From anywhere:
+
+```bash
+javelin-v2 uninstall     # asks first, then hands off to cargo
+```
+
+Or directly, which also works from any directory:
+
+```bash
+cargo uninstall javelin-v2
+```
+
+Either removes the `javelin-v2` command from `~/.cargo/bin`. The source folder
+and any `javelin.conf.json` files are left alone. Reinstall with
+`cargo install --path .` from the source folder. To reclaim the build space
+too, run `cargo clean` there.
+
 ## Usage
 
 Run from the root of your Tauri v2 project (where `src-tauri/` lives):
@@ -62,7 +81,10 @@ Add javelin.conf.json to .gitignore if you enter any sensitive keys into it
 2. **Read Tauri config** — version and product name from `src-tauri/tauri.conf.json`
 3. **Auto-configure** — sets `bundle.targets` to `["app"]` in the Tauri config (javelin handles DMG/installer creation separately)
 4. **Load config** — prompts for GitHub credentials, signing key, manifest backend, Apple notarization
-5. **Version bump** — Major / Minor / Patch / Current (no bump), plus release notes
+5. **Version bump** — Major / Minor / Patch / Current (no bump), plus release notes.
+   Writes the new version to `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`
+   and `package.json` (each only if present), and puts them all back if the
+   release fails. Commit those files after a successful release
 6. **Force update option** — deletes existing GitHub release, assets, and git tag to start fresh
 7. **Set signing env vars** — `TAURI_SIGNING_PRIVATE_KEY` (v2) and `TAURI_PRIVATE_KEY` (v1 compat)
 8. **Build** — runs `cargo tauri build` (falls back to `npx tauri build`), streams output live

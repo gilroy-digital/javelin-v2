@@ -49,8 +49,62 @@ fn elapsed_str(start: &Instant) -> String {
     }
 }
 
+/// `javelin-v2 uninstall`, runnable from anywhere: hands off to cargo, which
+/// owns the install and its bookkeeping. Removing the binary by hand would
+/// leave cargo still believing the crate is installed.
+fn uninstall() -> Result<(), Box<dyn std::error::Error>> {
+    println!("\n  This removes the javelin-v2 command (~/.cargo/bin/javelin-v2).");
+    println!("  The source folder and your javelin.conf.json files are left alone.");
+    print!("  Continue? [y/N]: ");
+    io::Write::flush(&mut io::stdout())?;
+
+    let mut answer = String::new();
+    io::stdin().read_line(&mut answer)?;
+    if !matches!(answer.trim().to_lowercase().as_str(), "y" | "yes") {
+        println!("  Cancelled.");
+        return Ok(());
+    }
+
+    let status = Command::new("cargo")
+        .args(["uninstall", "javelin-v2"])
+        .status()?;
+    if status.success() {
+        println!("  Uninstalled. Reinstall any time with: cargo install --path .");
+        Ok(())
+    } else {
+        Err("cargo uninstall failed. Is cargo on your PATH?".into())
+    }
+}
+
+fn print_help() {
+    println!("\n  javelin-v2 — build and release a Tauri v2 app\n");
+    println!("  Usage:");
+    println!("    javelin-v2              Run a release from a Tauri project root");
+    println!("    javelin-v2 uninstall    Remove the javelin-v2 command");
+    println!("    javelin-v2 --version    Print the version");
+    println!("    javelin-v2 --help       Show this\n");
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    match env::args().nth(1).as_deref() {
+        Some("uninstall") => return uninstall(),
+        Some("--help" | "-h" | "help") => {
+            print_help();
+            return Ok(());
+        }
+        Some("--version" | "-V") => {
+            println!("javelin-v2 {}", env!("CARGO_PKG_VERSION"));
+            return Ok(());
+        }
+        Some(other) => {
+            eprintln!("  Unknown argument: {other}");
+            print_help();
+            std::process::exit(1);
+        }
+        None => {}
+    }
+
     let total_start = Instant::now();
     let base_dir = if cfg!(debug_assertions) { ".." } else { "." };
 
