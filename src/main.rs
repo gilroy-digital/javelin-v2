@@ -13,8 +13,9 @@ mod platform;
 use config::{
     bump_version, create_default_config_if_not_exists, ensure_tauri_bundle_targets,
     get_product_name, get_version_from_tauri_config, read_config, read_value, read_value_optional,
-    reset_version_in_cargo_toml, reset_version_in_config, update_entry_in_config,
-    update_version_in_cargo_toml, update_version_in_tauri_config, UpdateType,
+    reset_version_in_cargo_toml, reset_version_in_config, reset_version_in_package_json,
+    update_entry_in_config, update_version_in_cargo_toml, update_version_in_package_json,
+    update_version_in_tauri_config, UpdateType,
 };
 use github::{force_create_release, get_or_create_release, upload_release_asset};
 use manifest::{ManifestBackend, PlatformDetail};
@@ -23,9 +24,13 @@ use platform::PlatformInfo;
 
 macro_rules! exit_with_error {
     ($config_path:expr, $cargo_toml_path:expr, $current_version:expr) => {{
+        exit_with_error!($config_path, $cargo_toml_path, "package.json", $current_version)
+    }};
+    ($config_path:expr, $cargo_toml_path:expr, $package_json_path:expr, $current_version:expr) => {{
         eprintln!("Error at {}:{}", file!(), line!());
         let _ = reset_version_in_config($config_path, $current_version);
         let _ = reset_version_in_cargo_toml($cargo_toml_path, $current_version);
+        let _ = reset_version_in_package_json($package_json_path, $current_version);
         std::process::exit(1);
     }};
 }
@@ -65,6 +70,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     step(2, "Reading Tauri config");
     let tauri_config_path = format!("{}/src-tauri/tauri.conf.json", base_dir);
     let cargo_toml_path = format!("{}/src-tauri/Cargo.toml", base_dir);
+    // Only some projects have one; a Rust-CLI-only project doesn't.
+    let package_json_path = format!("{}/package.json", base_dir);
     if !Path::new(&tauri_config_path).exists() {
         eprintln!("  ERROR: Tauri config not found at {}", &tauri_config_path);
         eprintln!("  Are you in the project root?");
@@ -190,7 +197,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     for (key, value) in &config_entries {
         if let Err(e) = update_entry_in_config(config_path, key, value) {
             eprintln!("  ERROR: Failed to save config key '{}': {}", key, e);
-            exit_with_error!(&tauri_config_path, &cargo_toml_path, &current_version);
+            exit_with_error!(&tauri_config_path, &cargo_toml_path, &package_json_path, &current_version);
         }
     }
     println!("  Config saved");
@@ -207,7 +214,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .await
     {
         eprintln!("  ERROR: Failed to initialize manifest backend: {}", e);
-        exit_with_error!(&tauri_config_path, &cargo_toml_path, &current_version);
+        exit_with_error!(&tauri_config_path, &cargo_toml_path, &package_json_path, &current_version);
     }
 
     if let Some(new_gist_id) = manifest_backend.gist_id() {
@@ -215,7 +222,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             gist_id = new_gist_id.to_string();
             if let Err(e) = update_entry_in_config(config_path, "gist_id", &gist_id) {
                 eprintln!("  ERROR: Failed to save gist_id: {}", e);
-                exit_with_error!(&tauri_config_path, &cargo_toml_path, &current_version);
+                exit_with_error!(&tauri_config_path, &cargo_toml_path, &package_json_path, &current_version);
             }
         }
     }
@@ -294,6 +301,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     update_version_in_tauri_config(&tauri_config_path, &new_version)?;
     if Path::new(&cargo_toml_path).exists() {
         update_version_in_cargo_toml(&cargo_toml_path, &new_version)?;
+    }
+    if Path::new(&package_json_path).exists() {
+        match update_version_in_package_json(&package_json_path, &new_version) {
+            Ok(()) => println!("  package.json updated"),
+            Err(e) => println!("  WARNING  : Could not update package.json: {}", e),
+        }
     }
     println!("  Version  : {} -> {}", current_version, new_version);
     println!("  Notes    : {}", update_notes);
@@ -383,7 +396,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     if !build_success {
         eprintln!("\n  BUILD FAILED after {}", elapsed_str(&build_start));
-        exit_with_error!(&tauri_config_path, &cargo_toml_path, &current_version);
+        exit_with_error!(&tauri_config_path, &cargo_toml_path, &package_json_path, &current_version);
     }
     println!("\n  Build successful! ({})", elapsed_str(&build_start));
 
@@ -624,7 +637,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Ok(m) => m,
         Err(e) => {
             eprintln!("  ERROR: Failed to publish manifest: {}", e);
-            exit_with_error!(&tauri_config_path, &cargo_toml_path, &current_version);
+            exit_with_error!(&tauri_config_path, &cargo_toml_path, &package_json_path, &current_version);
         }
     };
     println!("  Manifest : published ({})", elapsed_str(&manifest_start));

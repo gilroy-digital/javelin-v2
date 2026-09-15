@@ -286,6 +286,69 @@ pub fn reset_version_in_cargo_toml(path: &str, original_version: &str) -> Result
     update_version_in_cargo_toml(path, original_version)
 }
 
+// --- package.json ---
+
+/// Update the top-level `version` in package.json, leaving the rest of the
+/// file exactly as it was. Edited line by line rather than reserialized, so a
+/// release diff stays one line instead of reformatting whatever npm wrote.
+/// Only the outermost `version` is touched: dependencies have one too.
+pub fn update_version_in_package_json(
+    path: &str,
+    new_version: &str,
+) -> Result<(), Box<dyn Error>> {
+    let content = fs::read_to_string(path)?;
+    let mut result = String::new();
+    let mut replaced = false;
+    let mut depth = 0i32;
+
+    for line in content.lines() {
+        let at_top_level = depth == 1;
+        for c in line.chars() {
+            match c {
+                '{' | '[' => depth += 1,
+                '}' | ']' => depth -= 1,
+                _ => {}
+            }
+        }
+
+        if at_top_level && !replaced {
+            let trimmed = line.trim_start();
+            if trimmed.starts_with("\"version\"") {
+                if let Some(colon) = line.find(':') {
+                    let comma = if line.trim_end().ends_with(',') { "," } else { "" };
+                    result.push_str(&format!(
+                        "{} \"{}\"{}\n",
+                        &line[..colon + 1].trim_end_matches(' '),
+                        new_version,
+                        comma
+                    ));
+                    replaced = true;
+                    continue;
+                }
+            }
+        }
+
+        result.push_str(line);
+        result.push('\n');
+    }
+
+    if !replaced {
+        return Err(format!("No top-level version field in {}", path).into());
+    }
+
+    // package.json files end with a newline; `lines()` dropped it above.
+    fs::write(path, result)?;
+    Ok(())
+}
+
+/// Reset package.json back to the original version on failure.
+pub fn reset_version_in_package_json(
+    path: &str,
+    original_version: &str,
+) -> Result<(), Box<dyn Error>> {
+    update_version_in_package_json(path, original_version)
+}
+
 /// Update the updater endpoint in the Tauri config.
 /// Tauri v2: plugins.updater.endpoints
 /// Tauri v1: tauri.updater.endpoints
@@ -403,4 +466,37 @@ pub fn bump_version(current_version: &str, update_type: &UpdateType) -> Result<S
     }
 
     Ok(format!("{}.{}.{}", segments[0], segments[1], segments[2]))
+}
+
+
+#[cfg(test)]
+mod package_json_tests {
+    use super::*;
+    use std::fs;
+
+    fn write_temp(name: &str, body: &str) -> String {
+        let path = std::env::temp_dir().join(name);
+        fs::write(&path, body).unwrap();
+        path.to_string_lossy().into_owned()
+    }
+
+    #[test]
+    fn updates_only_the_top_level_version() {
+        let path = write_temp(
+            "javelin_pkg_top.json",
+            "{\n  \"name\": \"app\",\n  \"version\": \"0.3.6\",\n  \"dependencies\": {\n    \"left-pad\": \"1.0.0\",\n    \"version\": \"9.9.9\"\n  }\n}\n",
+        );
+        update_version_in_package_json(&path, "0.4.0").unwrap();
+        let out = fs::read_to_string(&path).unwrap();
+        assert!(out.contains("\"version\": \"0.4.0\","));
+        assert!(out.contains("\"version\": \"9.9.9\""), "nested version must be left alone");
+        assert!(out.ends_with("}\n"), "trailing newline kept");
+        assert!(out.contains("  \"name\": \"app\","), "indentation kept");
+    }
+
+    #[test]
+    fn errors_when_there_is_no_version() {
+        let path = write_temp("javelin_pkg_none.json", "{\n  \"name\": \"app\"\n}\n");
+        assert!(update_version_in_package_json(&path, "0.4.0").is_err());
+    }
 }
