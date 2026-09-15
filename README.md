@@ -26,11 +26,25 @@ Handles version bumping, building, GitHub Releases, update manifest publishing (
 
 ## Install
 
+Straight from GitHub, no clone needed:
+
 ```bash
+cargo install --git https://github.com/gilroy-digital/javelin-v2
+```
+
+Or from a local clone, which is the one to use if you are working on javelin
+itself, since it builds what is on disk rather than what is on `main`:
+
+```bash
+git clone https://github.com/gilroy-digital/javelin-v2
+cd javelin-v2
 cargo install --path .
 ```
 
-Or build manually:
+Either way the `javelin-v2` command lands in `~/.cargo/bin`, which needs to be
+on your `PATH`. Check it took with `javelin-v2 --version`.
+
+To build without installing:
 
 ```bash
 cargo build --release
@@ -52,9 +66,9 @@ cargo uninstall javelin-v2
 ```
 
 Either removes the `javelin-v2` command from `~/.cargo/bin`. The source folder
-and any `javelin.conf.json` files are left alone. Reinstall with
-`cargo install --path .` from the source folder. To reclaim the build space
-too, run `cargo clean` there.
+and any `javelin.conf.json` files are left alone. Reinstall with either command
+from the Install section above. To reclaim the build space in a local clone,
+run `cargo clean` there.
 
 ## Usage
 
