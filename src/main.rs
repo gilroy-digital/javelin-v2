@@ -476,8 +476,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .current_dir(base_dir)
             .status();
 
+        // Fall back to npx only when cargo has no `tauri` subcommand (cargo exits 101 with
+        // "no such command") or cargo itself is missing. A build that ran and failed (a compile
+        // error, codesigning, notarization) is reported as that failure, not retried with npx.
         match cargo_status {
             Ok(s) if s.success() => true,
+            Ok(s) if s.code() != Some(101) => {
+                println!("\n  cargo tauri build failed (exit {:?}): see the error above", s.code());
+                false
+            }
             _ => {
                 println!("\n  cargo tauri not available, falling back to npx...");
                 Command::new("npx")
