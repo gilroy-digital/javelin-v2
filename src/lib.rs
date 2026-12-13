@@ -1,3 +1,4 @@
+pub mod upload_url;
 pub mod config;
 pub mod github;
 pub mod manifest;

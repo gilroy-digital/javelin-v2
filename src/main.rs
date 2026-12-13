@@ -9,6 +9,7 @@ mod github;
 mod manifest;
 mod notarize;
 mod platform;
+mod upload_url;
 
 use config::{
     bump_version, create_default_config_if_not_exists, ensure_tauri_bundle_targets,
@@ -17,10 +18,26 @@ use config::{
     update_entry_in_config, update_version_in_cargo_toml, update_version_in_package_json,
     update_version_in_tauri_config, UpdateType,
 };
+use upload_url::UrlStore;
 use github::{force_create_release, get_or_create_release, upload_release_asset};
 use manifest::{ManifestBackend, PlatformDetail};
 use notarize::{notarize_macos, set_apple_env_vars, NotarizeConfig};
 use platform::PlatformInfo;
+
+/// Where a release's files are uploaded; returns the link the manifest carries.
+enum ReleaseStore {
+    GitHub { upload_url: String, token: String },
+    Url(UrlStore),
+}
+
+impl ReleaseStore {
+    async fn upload(&self, path: &Path, version: &str) -> Result<String, Box<dyn std::error::Error>> {
+        match self {
+            ReleaseStore::GitHub { upload_url, token } => upload_release_asset(upload_url, path, token).await,
+            ReleaseStore::Url(store) => store.upload(path, version).await,
+        }
+    }
+}
 
 macro_rules! exit_with_error {
     ($config_path:expr, $cargo_toml_path:expr, $current_version:expr) => {{
@@ -172,12 +189,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut apple_id = config.apple_id;
     let mut apple_password = config.apple_password;
     let mut apple_team_id = config.apple_team_id;
+    let storage_mode = if config.storage_mode.trim() == "url" { "url" } else { "github" };
+    let mut upload_base_url = config.upload_base_url;
 
-    // Required fields
-    read_value("GitHub Username", &mut github_username);
-    read_value("GitHub Repo (source code)", &mut github_repo);
-    read_value_optional("Release Repo (blank = same as source repo)", &mut release_repo);
-    read_value("GitHub PAT", &mut github_pat);
+    // Required fields. In url mode GitHub is not needed for hosting; a Gist manifest
+    // still asks for it below.
+    if storage_mode == "github" {
+        read_value("GitHub Username", &mut github_username);
+        read_value("GitHub Repo (source code)", &mut github_repo);
+        read_value_optional("Release Repo (blank = same as source repo)", &mut release_repo);
+        read_value("GitHub PAT", &mut github_pat);
+    } else {
+        println!("\n  Build storage: upload URL");
+        read_value(
+            "Upload base URL (e.g. https://backend.gilroy.digital/api/apps/<slug>/file)",
+            &mut upload_base_url,
+        );
+    }
     read_value("Signing Secret Key file path", &mut secret_key_location);
     read_value("Signing Key Password", &mut secret_key_password);
 
@@ -210,6 +238,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             auth_header: manifest_auth_header.clone(),
         }
     } else {
+        if storage_mode == "url" {
+            read_value("GitHub Username", &mut github_username);
+            read_value("GitHub Repo (source code)", &mut github_repo);
+            read_value("GitHub PAT", &mut github_pat);
+        }
         read_value("GitHub Gist ID", &mut gist_id);
         ManifestBackend::Gist {
             gist_id: gist_id.clone(),
@@ -246,6 +279,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         ("apple_id", apple_id.as_str()),
         ("apple_password", apple_password.as_str()),
         ("apple_team_id", apple_team_id.as_str()),
+        ("storage_mode", storage_mode),
+        ("upload_base_url", upload_base_url.as_str()),
     ];
 
     for (key, value) in &config_entries {
@@ -292,10 +327,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         release_repo.clone()
     };
 
-    println!("  │ Username : {:<20} │", github_username);
-    println!("  │ Repo     : {:<20} │", github_repo);
-    if effective_release_repo != github_repo {
-        println!("  │ Releases : {:<20} │", effective_release_repo);
+    if storage_mode == "url" {
+        println!("  │ Storage  : {:<20} │", "Upload URL");
+    } else {
+        println!("  │ Username : {:<20} │", github_username);
+        println!("  │ Repo     : {:<20} │", github_repo);
+        if effective_release_repo != github_repo {
+            println!("  │ Releases : {:<20} │", effective_release_repo);
+        }
     }
     println!(
         "  │ Manifest : {:<20} │",
@@ -305,11 +344,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             "Custom endpoint"
         }
     );
-    println!(
-        "  │ PAT      : {}...{:<14} │",
-        &github_pat[..5.min(github_pat.len())],
-        ""
-    );
+    if !github_pat.is_empty() {
+        println!(
+            "  │ PAT      : {}...{:<14} │",
+            &github_pat[..5.min(github_pat.len())],
+            ""
+        );
+    }
     println!("  │ Product  : {:<20} │", product_name);
     println!("  │ Version  : {:<20} │", current_version);
     if !apple_signing_identity.is_empty() {
@@ -580,25 +621,36 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     env::set_current_dir(current_dir)?;
 
-    // --- Step 8: GitHub Release ---
-    step(8, "GitHub release & upload");
+    // --- Step 8: Host the builds (GitHub release or release server URL) ---
     let upload_start = Instant::now();
-    let github_user_repo = format!("{}/{}", github_username, effective_release_repo);
-    let release_notes = update_notes.trim().to_string();
-
-    println!("  Repo     : {}", github_user_repo);
-    println!("  Tag      : {}", new_version);
-    if force {
-        println!("  Mode     : FORCE (will remove existing release/assets)");
-    }
-
-    let release = if force {
-        force_create_release(&github_user_repo, &new_version, &release_notes, &github_pat).await?
+    let store = if storage_mode == "url" {
+        step(8, "Upload to release server");
+        println!("  Server   : {}", upload_base_url);
+        // The release server takes the same token as the manifest endpoint.
+        ReleaseStore::Url(UrlStore {
+            base_url: upload_base_url.clone(),
+            auth_header: manifest_auth_header.clone(),
+        })
     } else {
-        get_or_create_release(&github_user_repo, &new_version, &release_notes, &github_pat, false)
-            .await?
+        step(8, "GitHub release & upload");
+        let github_user_repo = format!("{}/{}", github_username, effective_release_repo);
+        let release_notes = update_notes.trim().to_string();
+
+        println!("  Repo     : {}", github_user_repo);
+        println!("  Tag      : {}", new_version);
+        if force {
+            println!("  Mode     : FORCE (will remove existing release/assets)");
+        }
+
+        let release = if force {
+            force_create_release(&github_user_repo, &new_version, &release_notes, &github_pat).await?
+        } else {
+            get_or_create_release(&github_user_repo, &new_version, &release_notes, &github_pat, false)
+                .await?
+        };
+        println!("  Release  : ready");
+        ReleaseStore::GitHub { upload_url: release.upload_url, token: github_pat.clone() }
     };
-    println!("  Release  : ready");
     println!("  Uploading asset...");
 
     let file_size = fs::metadata(&new_filepath)
@@ -610,8 +662,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         file_size as f64 / 1_048_576.0
     );
 
-    let release_asset_url =
-        upload_release_asset(&release.upload_url, Path::new(&new_filepath), &github_pat).await?;
+    let release_asset_url = store.upload(Path::new(&new_filepath), &new_version).await?;
     println!("  Upload   : complete ({})", elapsed_str(&upload_start));
     println!("  URL      : {}", release_asset_url);
 
@@ -642,13 +693,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     installer_size as f64 / 1_048_576.0
                 );
 
-                match upload_release_asset(
-                    &release.upload_url,
-                    Path::new(&tagged_path),
-                    &github_pat,
-                )
-                .await
-                {
+                match store.upload(Path::new(&tagged_path), &new_version).await {
                     Ok(url) => {
                         println!("  URL      : {}", url);
                         // Use the first successfully uploaded installer as the installer_url

@@ -35,6 +35,18 @@ pub struct JavelinConfig {
     pub apple_password: String,
     #[serde(default)]
     pub apple_team_id: String,
+    /// Where builds are hosted: "github" (default, a GitHub release) or "url" (uploaded to
+    /// `upload_base_url`, e.g. the Gilroy Digital backend, which keeps them in its own bucket)
+    #[serde(default = "default_storage_mode")]
+    pub storage_mode: String,
+    /// url mode: each file is PUT to <upload_base_url>/<version>/<file name>/ with
+    /// manifest_auth_header, e.g. https://backend.gilroy.digital/api/apps/<slug>/file
+    #[serde(default)]
+    pub upload_base_url: String,
+}
+
+fn default_storage_mode() -> String {
+    "github".to_string()
 }
 
 fn default_manifest_mode() -> String {
@@ -61,7 +73,9 @@ pub fn create_default_config_if_not_exists(config_path: &str) -> Result<(), io::
         "apple_signing_identity": "",
         "apple_id": "",
         "apple_password": "",
-        "apple_team_id": ""
+        "apple_team_id": "",
+        "storage_mode": "github",
+        "upload_base_url": ""
     });
 
     let mut file = fs::File::create(config_path)?;
